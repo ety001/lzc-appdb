@@ -22,5 +22,9 @@ Multica 因协议问题无法上架懒猫应用商店（package.yml 中的 licen
 
 ## 后续维护要点
 
-- 官方发新版后，重新 `lzc-cli project build` 并自装即可，无需更新 registry 镜像。
+- **升级流程以 [UPGRADE.md](UPGRADE.md) 为准**（含服务端 + 本地 runtime、备份、验证、回滚）。
+- lzc-cli 的远端模式（app install/uninstall）已损坏：报 "Failed to check Lazycat Developer
+  Tools in remote mode"，且失败会被脚本 `|| true` 掩盖、看似成功实则空转。安装走盒上
+  `lpk-manager install`（build.sh install 已改为此路径）。
+- 官方发新版后，重新 `lzc-cli project build` 并按 UPGRADE.md 自装即可，无需更新 registry 镜像。
 - 如果懒猫盒子无法直接拉取 ghcr.io，需要自建代理或手动导入镜像到盒子。

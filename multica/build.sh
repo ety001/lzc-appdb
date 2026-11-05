@@ -13,7 +13,7 @@
 #   ./build.sh sync       # skopeo 中转镜像到 Docker Hub（需 docker hub 登录）
 #   ./build.sh copy       # copy-image 到懒猫 registry 并更新 manifest 镜像地址
 #   ./build.sh lpk        # 构建 LPK（不碰镜像）
-#   ./build.sh install    # 卸载重装到懒猫微服（路由变更必须卸载重装才生效）
+#   ./build.sh install    # scp LPK 到盒子 + lpk-manager 原地升级（lzc-cli 远端模式已损坏，勿用）
 #   ./build.sh params     # 部署参数兜底写入（install 后若没弹参数界面）
 set -euo pipefail
 
@@ -50,9 +50,11 @@ build_lpk() {
 
 install_app() {
   cd "$APPDIR"
-  lzc-cli app uninstall ink.akawa.ety001.multica || true
-  sleep 8
-  lzc-cli app install
+  local lpk
+  lpk="$(ls -t "$APPDIR"/ink.akawa.ety001.multica-*.lpk | head -1)"
+  echo "安装 $lpk ..."
+  scp -o BatchMode=yes "$lpk" root@192.168.199.52:/tmp/
+  ssh root@192.168.199.52 "/lzcsys/bin/lpk-manager install /tmp/$(basename "$lpk") && rm -f /tmp/$(basename "$lpk")"
   ./build.sh params
   ssh root@192.168.199.52 "timeout 120 /lzcsys/bin/lpk-manager start ink.akawa.ety001.multica | tail -1"
 }
