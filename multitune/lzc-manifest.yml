@@ -8,7 +8,7 @@ application:
     - /=http://multitune:8080
 services:
   multitune:
-    image: registry.lazycat.cloud/ety001/ety001/multitune:1e8d2595e920bcf3
+    image: registry.lazycat.cloud/ety001/ety001/multitune:fe6e744f0e7c7889
     binds:
       - /lzcapp/var/data:/app/data
       - /lzcapp/cache/thumbnails:/app/cache/thumbnails
