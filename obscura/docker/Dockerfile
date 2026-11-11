@@ -7,7 +7,7 @@
 # （免 token）、relay 把 0.0.0.0 转发到回环口，暴露面与 0.2.1 部署一致
 # （仅 lzc 应用网络内可达），详见 entrypoint.sh 注释。
 # 构建用 ssd 远端 builder 从 Docker Hub 拉取基础镜像并 push（见 lzc-appdb 说明）。
-FROM h4ckf0r0day/obscura:0.2.4
+FROM h4ckf0r0day/obscura:0.2.6
 
 COPY busybox /bin/busybox
 COPY entrypoint.sh /entrypoint.sh
