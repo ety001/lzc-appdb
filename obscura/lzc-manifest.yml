@@ -15,7 +15,9 @@ services:
     # 源码见 docker/ 目录，基础镜像 h4ckf0r0day/obscura:0.2.6
     # 构建：docker buildx build --builder ssd --platform linux/amd64 --push
     #   推 ety001/obscura:<tag> 到 Docker Hub，再 lzc-cli appstore copy-image
-    #   复制到 lazycat 官方源得到 digest 短标签（直推 registry.lazycat.cloud 凭据已失效）
+    #   复制到 lazycat 官方源得到 IMAGE_ID 短标签。registry.lazycat.cloud 不开放
+    #   直接 docker push，入库只能走 copy-image（服务端强制 pull、tag 换 IMAGE_ID），
+    #   见 https://developer.lazycat.cloud/publish-app.html
     image: registry.lazycat.cloud/ety001/ety001/obscura:29e1e752993c4471
     binds:
       # 运行时配置文件目录：/data/config/obscura.env（PROXY/STEALTH/USER_AGENT/ALLOW_PRIVATE_NETWORK）
