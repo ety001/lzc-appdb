@@ -4,6 +4,8 @@ application:
   subdomain: multitune
   multi_instance: false
   background_task: true
+  public_path:
+    - /mcp
   routes:
     - /=http://multitune:8080
 services:
