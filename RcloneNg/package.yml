@@ -1,0 +1,28 @@
+package: ink.akawa.ety001.rcloneng
+version: 0.0.4
+name: RcloneNg
+description: RcloneNg is an enhancement of the current Rclone in the store. It adds a scheduled task function.
+author: Rclone
+license: https://github.com/rclone/rclone?tab=MIT-1-ov-file#readme
+homepage: https://rclone.org/
+min_os_version: 1.6.1
+permissions:
+  required:
+    - net.internet
+    - document.read
+    - document.write
+  optional:
+    - net.lan
+    - media.read
+    - media.write
+    - fuse.mount
+locales:
+  zh:
+    name: "RcloneNg"
+    description: "RcloneNg 是对目前商店里的 Rclone 的一个增强改进。增加了计划任务功能"
+  zh_CN:
+    name: "RcloneNg"
+    description: "RcloneNg 是对目前商店里的 Rclone 的一个增强改进。增加了计划任务功能"
+  en:
+    name: "RcloneNg"
+    description: "RcloneNg is an enhancement of the current Rclone in the store. It adds a scheduled task function."

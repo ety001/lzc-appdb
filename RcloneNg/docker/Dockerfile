@@ -1,7 +1,7 @@
-FROM alpine:3.22.2
+FROM alpine:3.24.4
 
-# 定义 rclone 版本号构建参数，默认版本 v1.71.2
-ARG RCLONE_VERSION=v1.71.2
+# 定义 rclone 版本号构建参数，默认版本 v1.76.0
+ARG RCLONE_VERSION=v1.76.0
 
 # 安装必要的软件包（移除 rclone，将从 GitHub 下载）
 RUN apk add --no-cache \
@@ -15,11 +15,12 @@ RUN apk add --no-cache \
     && rm -rf /var/cache/apk/*
 
 # 从 GitHub releases 下载并安装指定版本的 rclone（仅支持 x86/amd64 架构）
-RUN curl -L -o /tmp/rclone.zip \
+RUN curl -fsSL -o /tmp/rclone.zip \
     "https://github.com/rclone/rclone/releases/download/${RCLONE_VERSION}/rclone-${RCLONE_VERSION}-linux-amd64.zip" \
     && unzip -q /tmp/rclone.zip -d /tmp \
     && mv /tmp/rclone-${RCLONE_VERSION}-linux-amd64/rclone /usr/bin/rclone \
     && chmod +x /usr/bin/rclone \
+    && env -u RCLONE_VERSION rclone version \
     && rm -rf /tmp/rclone.zip /tmp/rclone-${RCLONE_VERSION}-linux-amd64
 
 # 创建必要的目录
