@@ -7,6 +7,12 @@ license: https://github.com/ety001/lzc-story#MIT
 homepage: https://github.com/ety001/lzc-story
 # LPK v2 格式要求 lzcos >= 1.5.0
 min_os_version: 1.5.0
+permissions:
+  required:
+    # 故事机只读取系统媒体库与用户文稿目录（目录浏览 / 专辑扫描 / 音频流播放）
+    # 数据库与设备日志属于应用数据，走 /lzcapp/var，不受这两个权限管辖
+    - media.read
+    - document.read
 locales:
   zh:
     name: 大虎故事机
