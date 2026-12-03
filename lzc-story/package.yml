@@ -1,0 +1,19 @@
+package: ink.akawa.ety001.lzcstory
+version: 0.0.14
+name: Cat Story
+description: A story reader for LazyCat
+author: ETY001
+license: https://github.com/ety001/lzc-story#MIT
+homepage: https://github.com/ety001/lzc-story
+# LPK v2 格式要求 lzcos >= 1.5.0
+min_os_version: 1.5.0
+locales:
+  zh:
+    name: 大虎故事机
+    description: ️一款面向 LazyCat 的故事机
+  zh_CN:
+    name: 大虎故事机
+    description: ️一款面向 LazyCat 的故事机
+  en:
+    name: Cat Story
+    description: A story reader for LazyCat
