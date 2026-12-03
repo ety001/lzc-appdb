@@ -1,5 +1,5 @@
 #buildscript: ./build.sh
-manifest: ./lzc-manifest.yml
+# LPK v2 不需要 manifest 字段，静态元数据在 package.yml
 # contentdir: ./
 pkgout: ./
 icon: ./lzc-story.png
