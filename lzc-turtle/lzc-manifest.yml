@@ -15,7 +15,7 @@ application:
     - /=http://turtle:8000
 services:
   turtle:
-    image: registry.lazycat.cloud/ety001/ety001/lzc-turtle:6132bf2f4db717a0
+    image: registry.lazycat.cloud/ety001/ety001/lzc-turtle:03a51ec124d81237
     environment:
       - AUTH_MODE=header
       - CONFIG_DIR=/config

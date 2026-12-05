@@ -1,5 +1,5 @@
 package: ink.akawa.ety001.lzcturtle
-version: 0.0.1
+version: 0.2.0
 name: Turtle Painter
 description: 用经典 Logo 指令指挥小海龟在画布上作画,支持作品管理与中文命令别名,适合编程启蒙与几何教学。
 author: ETY001
