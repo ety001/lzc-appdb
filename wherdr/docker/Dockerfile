@@ -40,8 +40,12 @@ RUN set -eu; \
     tmp_dir="$(mktemp -d)"; \
     trap 'rm -rf "${tmp_dir}"' EXIT; \
     curl -fsSL "https://releases.herdr.dev/core/${HC_VERSION}/manifest.json" -o "${tmp_dir}/manifest.json"; \
-    url="$(node -e "const m=require('${tmp_dir}/manifest.json'); const t=m.targets['${hc_target}']; if(!t) process.exit(1); console.log(t.url);")"; \
-    sha="$(node -e "const m=require('${tmp_dir}/manifest.json'); const t=m.targets['${hc_target}']; if(!t) process.exit(1); console.log(t.sha256);")"; \
+    read_field() { \
+        node -e 'const fs=require("fs"); const m=JSON.parse(fs.readFileSync(process.argv[1],"utf8")); const t=m.targets?.[process.argv[2]]; const v=t?.[process.argv[3]]; if(typeof v!=="string"||!v) process.exit(1); if(process.argv[3]==="url"&&!v.startsWith("https://")) process.exit(1); if(process.argv[3]==="sha256"&&!/^[0-9a-f]{64}$/i.test(v)) process.exit(1); console.log(v);' \
+            "${tmp_dir}/manifest.json" "${hc_target}" "$1"; \
+    }; \
+    url="$(read_field url)"; \
+    sha="$(read_field sha256)"; \
     curl -fsSL "${url}" -o "${tmp_dir}/herdr-core.tar.gz"; \
     printf '%s  %s\n' "${sha}" "${tmp_dir}/herdr-core.tar.gz" | sha256sum -c -; \
     tar -xzf "${tmp_dir}/herdr-core.tar.gz" -C "${tmp_dir}"; \
@@ -66,6 +70,8 @@ COPY entrypoint.sh /usr/local/bin/entrypoint.sh
 RUN chmod 0755 /usr/local/bin/entrypoint.sh
 
 ENV NODE_ENV=production \
+    USER=coder \
+    LOGNAME=coder \
     HOME=/home/coder \
     SHELL=/bin/bash \
     WHERDR_ROOT=/opt/wherdr \

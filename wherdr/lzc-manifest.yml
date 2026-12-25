@@ -22,7 +22,7 @@ application:
 
 services:
   wherdr:
-    image: registry.lazycat.cloud/ety001/ety001/wherdr:5e1021b045f44605
+    image: registry.lazycat.cloud/ety001/ety001/wherdr:502485c420ab3ceb
     binds:
       - /lzcapp/var/wherdr:/var/lib/wherdr
       - /lzcapp/var/home:/home/coder
@@ -37,7 +37,7 @@ services:
     healthcheck:
       test:
         - CMD-SHELL
-        - curl -fsS http://127.0.0.1:8080/api/health >/dev/null && test -S /tmp/herdr-runtime/herdr-core/default.sock
+        - curl -fsS http://127.0.0.1:8080/api/health >/dev/null && setpriv --reuid=1000 --regid=1000 --clear-groups node -e 'const s=require("net").createConnection(process.env.HC_SOCKET);const t=setTimeout(()=>{s.destroy();process.exit(1)},3000);const req={jsonrpc:"2.0",id:1,method:"server.status",params:{} };let b="";s.on("connect",()=>s.write(JSON.stringify(req)+"\n"));s.on("data",d=>{b+=d;const i=b.indexOf("\n");if(i<0)return;clearTimeout(t);s.end();try{const r=JSON.parse(b.slice(0,i));process.exit(r&&r.result&&!r.error?0:1)}catch{process.exit(1)} });s.on("error",()=>process.exit(1))'
       interval: 15s
       timeout: 5s
       retries: 5

@@ -35,7 +35,7 @@ build_image() {
 copy_image() {
   local copied
   echo "同步 ${IMAGE_REF} 到懒猫 registry ..."
-  copied="$(lzc-cli appstore copy-image "${IMAGE_REF}" | grep -oE 'registry\.lazycat\.cloud/\S+' | tail -n 1)"
+  copied="$(lzc-cli appstore copy-image "${IMAGE_REF}" | grep -oE 'registry\.lazycat\.cloud/[A-Za-z0-9._/@:-]+' | tail -n 1)"
   if [[ -z "${copied}" ]]; then
     echo "错误: 未能从 lzc-cli 输出中提取 registry.lazycat.cloud 镜像地址" >&2
     exit 1
