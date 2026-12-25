@@ -1,0 +1,44 @@
+usage: |
+  首次接入开发机步骤：
+  1. 在目标开发机上安装并启动 herdr-core：
+     curl -fsSL https://releases.herdr.dev/core/install.sh | sh && ~/.local/bin/hc server start
+  2. 进入应用后，在本地主机标签页点击「New -> Terminal」，执行：
+     cat ~/.ssh/id_ed25519.pub
+     将输出的 SSH 公钥追加到目标开发机的 ~/.ssh/authorized_keys。
+  3. 打开「Settings -> Machines -> Add machine」，填写 user@<开发机IP或域名>（支持 :端口）即可接入。
+
+application:
+  subdomain: wherdr
+  background_task: true
+  multi_instance: false
+  public_path:
+    - /api/health
+    - /manifest.webmanifest
+    - /manifest-en.webmanifest
+    - /icons
+    - /favicon.ico
+  routes:
+    - /=http://wherdr.ink.akawa.ety001.wherdr.lzcapp:8080
+
+services:
+  wherdr:
+    image: registry.lazycat.cloud/ety001/ety001/wherdr:d92c4007991167d6
+    binds:
+      - /lzcapp/var/wherdr:/var/lib/wherdr
+      - /lzcapp/var/home:/home/coder
+    environment:
+      - HOST=0.0.0.0
+      - PORT=8080
+      - HOST_LABEL={{ .S.BoxName }}
+      - APP_URL=https://wherdr.{{ .S.BoxDomain }}
+      - HERDR_WEB_ALLOWED_HOSTS=wherdr.{{ .S.BoxDomain }},wherdr.ink.akawa.ety001.wherdr.lzcapp,wherdr
+      - WHERDR_TRUSTED_NETWORKS=10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,fc00::/7
+      - WHERDR_UPDATE_CHECK=off
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - curl -fsS http://127.0.0.1:8080/api/health >/dev/null && setpriv --reuid=1000 --regid=1000 --clear-groups node -e 'const s=require("net").createConnection(process.env.HC_SOCKET);const t=setTimeout(()=>{s.destroy();process.exit(1)},3000);const req={jsonrpc:"2.0",id:1,method:"server.status",params:{} };let b="";s.on("connect",()=>s.write(JSON.stringify(req)+"\n"));s.on("data",d=>{b+=d;const i=b.indexOf("\n");if(i<0)return;clearTimeout(t);s.end();try{const r=JSON.parse(b.slice(0,i));process.exit(r&&r.result&&!r.error?0:1)}catch{process.exit(1)} });s.on("error",()=>process.exit(1))'
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
