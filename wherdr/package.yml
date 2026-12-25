@@ -1,0 +1,23 @@
+package: ink.akawa.ety001.wherdr
+version: 3.2.4
+name: wherdr
+description: 自托管的 Coding Agents 移动与桌面 Web 控制台（基于 herdr-core），通过 SSH 统一查看与操控多台开发机上的 Claude Code、Codex、Gemini CLI 等会话。
+author: ETY001
+homepage: https://github.com/afloury/wherdr
+license: MIT
+admin_only: true
+min_os_version: "1.5.0"
+permissions:
+  required:
+    - net.internet
+    - net.lan
+locales:
+  zh:
+    name: wherdr
+    description: 自托管的 Coding Agents 移动与桌面 Web 控制台（基于 herdr-core），通过 SSH 统一查看与操控多台开发机上的会话。
+  zh_CN:
+    name: wherdr
+    description: 自托管的 Coding Agents 移动与桌面 Web 控制台（基于 herdr-core），通过 SSH 统一查看与操控多台开发机上的会话。
+  en:
+    name: wherdr
+    description: Self-hosted web & mobile PWA client for coding agents running on herdr-core across your SSH machines.
