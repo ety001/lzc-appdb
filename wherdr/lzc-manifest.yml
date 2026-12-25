@@ -22,7 +22,7 @@ application:
 
 services:
   wherdr:
-    image: registry.lazycat.cloud/ety001/ety001/wherdr:502485c420ab3ceb
+    image: registry.lazycat.cloud/ety001/ety001/wherdr:d92c4007991167d6
     binds:
       - /lzcapp/var/wherdr:/var/lib/wherdr
       - /lzcapp/var/home:/home/coder

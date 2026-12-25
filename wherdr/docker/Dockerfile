@@ -2,15 +2,21 @@
 
 FROM node:22-bookworm-slim AS build
 
-ARG WHERDR_VERSION=v3.2.4
+ARG WHERDR_VERSION=98d88e9343246846adbc2ab93ab398ad7e0ac560
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates git \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /src
+# Shallow-fetch so WHERDR_VERSION accepts either a release tag or a pinned commit SHA.
 # Keep .git so nuxt.config.ts embeds the commit hash in the runtime version.
-RUN git clone --depth 1 --branch "${WHERDR_VERSION}" https://github.com/afloury/wherdr.git /src/wherdr
+RUN mkdir -p /src/wherdr \
+    && cd /src/wherdr \
+    && git init \
+    && git remote add origin https://github.com/afloury/wherdr.git \
+    && git fetch --depth 1 origin "${WHERDR_VERSION}" \
+    && git checkout FETCH_HEAD
 
 WORKDIR /src/wherdr
 RUN npm ci --no-audit --no-fund \

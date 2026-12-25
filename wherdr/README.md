@@ -4,7 +4,7 @@
 
 ## 版本信息
 
-- **wherdr**：`v3.2.4`（MIT）
+- **wherdr**：`3.2.5-dev`（`v3` 分支快照 `98d88e9343246846adbc2ab93ab398ad7e0ac560`，包版本 `3.2.5-dev.98d88e9`，MIT）
 - **herdr-core (`hc`)**：`0.1.23`（Apache-2.0）
 - **包名**：`ink.akawa.ety001.wherdr`
 
