@@ -1,11 +1,18 @@
 usage: |
-  首次接入开发机步骤：
+  首次接入外部开发机（需确保微服能连上开发机的 SSH 端口）：
   1. 在目标开发机上安装并启动 herdr-core：
      curl -fsSL https://releases.herdr.dev/core/install.sh | sh && ~/.local/bin/hc server start
-  2. 进入应用后，在本地主机标签页点击「New -> Terminal」，执行：
+  2. 进入应用后，在以当前微服名称命名的本机标签页中点击「New -> Terminal」，执行：
      cat ~/.ssh/id_ed25519.pub
-     将输出的 SSH 公钥追加到目标开发机的 ~/.ssh/authorized_keys。
-  3. 打开「Settings -> Machines -> Add machine」，填写 user@<开发机IP或域名>（支持 :端口）即可接入。
+     （公钥也保存在应用数据目录 home/.ssh/id_ed25519.pub）
+     将公钥追加到目标开发机的 ~/.ssh/authorized_keys（确保 ~/.ssh 权限为 700、authorized_keys 为 600）。
+  3. 打开「Settings -> Machines -> Add machine」，填写 user@<IP或域名>（非 22 端口写成 user@host:端口）。
+     首次连接会自动信任目标机 Host Key；若目标机重装导致指纹变更，请在终端清理 ~/.ssh/known_hosts。
+
+  固化（持久化）目录：
+  - /lzcapp/var/wherdr -> /var/lib/wherdr：wherdr 状态数据、Web Push VAPID 密钥与订阅信息
+  - /lzcapp/var/home -> /home/coder：SSH 密钥、config、known_hosts 及 herdr-core 配置与状态
+  （其他容器目录与 /tmp/herdr-runtime 会在重启或升级时重置）
 
 application:
   subdomain: wherdr
