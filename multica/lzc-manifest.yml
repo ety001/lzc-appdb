@@ -26,7 +26,7 @@ services:
       - /lzcapp/var/pgdata:/var/lib/postgresql/data
 
   backend:
-    image: ghcr.io/multica-ai/multica-backend:v0.15.0
+    image: ghcr.io/multica-ai/multica-backend:v0.17.4
     depends_on:
       - postgres
     healthcheck:
@@ -55,12 +55,13 @@ services:
       - SMTP_FROM_EMAIL={{ .U.smtp_from_email }}
       - APP_ENV={{ .U.app_env }}
       - ALLOW_SIGNUP={{ .U.allow_signup }}
-      - MULTICA_TRUSTED_PROXIES=10.0.0.0/8,172.16.0.0/12,192.168.0.0/16
+      - MULTICA_TRUSTED_PROXIES=10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,fc00::/7
+      - RATE_LIMIT_TRUSTED_PROXIES=10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,fc00::/7
     binds:
       - /lzcapp/var/uploads:/app/data/uploads
 
   web:
-    image: ghcr.io/multica-ai/multica-web:v0.15.0
+    image: ghcr.io/multica-ai/multica-web:v0.17.4
     depends_on:
       - backend
     environment:
