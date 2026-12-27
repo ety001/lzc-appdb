@@ -19,6 +19,9 @@ cp .env.local.example .env.local
 - `MULTICA_APP_URL` / `MULTICA_SERVER_URL`：`verify` 探测的 Web / API 地址；未设置时自动从 `~/.multica/config.json` 读取
 - `MULTICA_CLI_BIN`：本地 CLI 路径，默认 `/usr/local/bin/multica`
 - `MULTICA_DAEMON_LOG`：本地 daemon 日志路径，默认 `~/.multica/daemon.log`
+- `MULTICA_HEALTH_WAIT_SECONDS`：`install` 等待 `backend` 健康检查就绪的超时秒数，默认 `300`
+
+> 优先级：命令行显式传入的环境变量高于 `.env.local` 中的同名配置。
 
 ---
 
@@ -95,7 +98,7 @@ cp .env.local.example .env.local
 | `./build.sh backup` | 在远端开启 `pipefail` 执行 `pg_dump \| gzip`，校验 `gzip -t` 与解压非空 |
 | `./build.sh pull` | 在微服预拉取 `lzc-manifest.yml` 中指定的 `backend`、`web` 镜像，缩短停机窗口 |
 | `./build.sh params [--force]` | 检查远端 `deploy_params_value.json`；默认保留现有非空配置 |
-| `./build.sh install` | `scp` 顶层最新 LPK 并执行 `lpk-manager install`，轮询等待容器切换完成，仅在未启动时补执行一次 `lpk-manager start` |
+| `./build.sh install` | 校验顶层最新 LPK 版本与 `package.yml` 一致后上传并执行 `lpk-manager install`，轮询等待容器切换及 `backend` 达到 `healthy`（仅在未启动时补执行一次 `lpk-manager start`），就绪后再清理远端临时包 |
 | `./build.sh upgrade-runtime [版本]` | 下载指定版本 CLI、校验 SHA256、原子替换二进制并按任务安全规则决定是否重启 daemon |
 | `./build.sh verify` | 校验容器版本与健康检查、`/readyz`（`db` + `migrations`）、HTTPS 入口（Web `200` / API `404`）、CLI/daemon 版本与 `WS recently acked` 心跳 |
 | `./build.sh rollback <版本\|lpk路径> [--with-runtime] [--yes]` | 回滚服务端至指定旧 LPK，可选联动回退本地 CLI |
@@ -116,15 +119,40 @@ cp .env.local.example .env.local
 
 ### 2. 含数据库层回滚（跨版本存在单向迁移时）
 
-1. 先确认目标备份文件位于微服 `$LZC_BACKUP_DIR/`（如 `/lzcsys/data/multica-pg-backup/multica-v<旧版本>-<时间戳>.sql.gz`）并通过 `gzip -t` 校验。
-2. 停止 Multica 或确保无写入后，在微服端恢复数据库（操作前建议先再留一份当前状态备份）：
+> 注意：`./build.sh backup` 生成的是普通 `pg_dump`（不含 `--clean --if-exists`），恢复前**必须清空重建目标库**，否则直接导入非空库会触发 `already exists` 并残留新版迁移对象。同时**只停止 `backend` 与 `web` 容器**，切勿执行 `lpk-manager stop`（会连带停止 `postgres` 容器）。
+
+1. 先确认目标备份文件位于微服 `$LZC_BACKUP_DIR/`（如 `/lzcsys/data/multica-pg-backup/multica-v<旧版本>-<时间戳>.sql.gz`）并通过 `gzip -t` 校验；**操作前建议再执行一次 `./build.sh backup` 备份当前状态**。
+2. 仅停止 `backend` 与 `web`（保持 `postgres` 运行），终止目标库残留连接后重建空库并导入备份：
    ```bash
-   ssh "$LZC_SSH" "bash -euo pipefail -c '
-     gzip -dc /lzcsys/data/multica-pg-backup/<备份文件>.sql.gz | \
-       lzc-docker exec -i inkakawaety001multica-postgres-1 sh -c \"psql -v ON_ERROR_STOP=1 -U \\\${POSTGRES_USER:-multica} -d \\\${POSTGRES_DB:-multica}\"
-   '"
+   # 先加载或设置 LZC_SSH（例如 source .env.local）
+   BACKUP_FILE="/lzcsys/data/multica-pg-backup/<备份文件>.sql.gz"
+
+   ssh "$LZC_SSH" "BACKUP_FILE='$BACKUP_FILE' bash -euo pipefail" <<'EOF'
+   test -s "$BACKUP_FILE"
+   gzip -t "$BACKUP_FILE"
+
+   # 仅停应用容器，保持 postgres 容器运行
+   lzc-docker stop inkakawaety001multica-backend-1 inkakawaety001multica-web-1
+
+   # 经 postgres 维护库终止残留连接并重建空库
+   lzc-docker exec -i inkakawaety001multica-postgres-1 sh -c '
+     set -eu
+     db="${POSTGRES_DB:-multica}"
+     user="${POSTGRES_USER:-multica}"
+     psql -v ON_ERROR_STOP=1 -U "$user" -d postgres -v db="$db" -v owner="$user" <<SQL
+SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = :'\''db'\'' AND pid <> pg_backend_pid();
+DROP DATABASE IF EXISTS :"db";
+CREATE DATABASE :"db" OWNER :"owner";
+SQL
+   '
+
+   # 导入备份
+   gzip -dc "$BACKUP_FILE" | lzc-docker exec -i inkakawaety001multica-postgres-1 sh -c '
+     psql -v ON_ERROR_STOP=1 -U "${POSTGRES_USER:-multica}" -d "${POSTGRES_DB:-multica}"
+   '
+   EOF
    ```
-3. 执行 `./build.sh rollback <旧版本> --with-runtime` 并用 `./build.sh verify` 复核。
+3. 执行 `./build.sh rollback <旧版本> --with-runtime` 拉起旧版服务端并可选回退本地 CLI，最后用 `./build.sh verify` 复核。
 
 ---
 

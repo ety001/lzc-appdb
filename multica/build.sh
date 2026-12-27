@@ -19,10 +19,35 @@ set -euo pipefail
 
 APPDIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
+ENV_OVERRIDE_KEYS=(
+  LZC_SSH
+  LZC_BACKUP_DIR
+  MULTICA_APP_URL
+  MULTICA_SERVER_URL
+  MULTICA_CLI_BIN
+  MULTICA_DAEMON_LOG
+  MULTICA_CONFIG
+  MULTICA_HEALTH_WAIT_SECONDS
+)
+declare -A CALLER_ENV_OVERRIDES=()
+for _k in "${ENV_OVERRIDE_KEYS[@]}"; do
+  if [[ -n "${!_k:-}" ]]; then
+    CALLER_ENV_OVERRIDES["$_k"]="${!_k}"
+  fi
+done
+
 if [[ -f "$APPDIR/.env.local" ]]; then
   # shellcheck disable=SC1091
   source "$APPDIR/.env.local"
 fi
+
+# 命令行 / 外部环境变量优先级高于 .env.local
+if (( ${#CALLER_ENV_OVERRIDES[@]} > 0 )); then
+  for _k in "${!CALLER_ENV_OVERRIDES[@]}"; do
+    printf -v "$_k" '%s' "${CALLER_ENV_OVERRIDES[$_k]}"
+  done
+fi
+unset _k CALLER_ENV_OVERRIDES
 
 PKG_ID="ink.akawa.ety001.multica"
 CONTAINER_PREFIX="inkakawaety001multica"
@@ -37,18 +62,23 @@ LZC_PARAMS_PATH="/lzcsys/data/system/pkgm/deploy.var/${PKG_ID}/deploy_params_val
 CLI_BIN="${MULTICA_CLI_BIN:-/usr/local/bin/multica}"
 DAEMON_LOG="${MULTICA_DAEMON_LOG:-$HOME/.multica/daemon.log}"
 MULTICA_CONFIG="${MULTICA_CONFIG:-$HOME/.multica/config.json}"
+MULTICA_HEALTH_WAIT_SECONDS="${MULTICA_HEALTH_WAIT_SECONDS:-300}"
 DAEMON_SERVICE_NAME="multica-daemon.service"
 
 VER=""
 TAG=""
 CLEANUP_TMPDIR=""
+CLEANUP_TMP_TARGET=""
 
-cleanup_tmpdir() {
+cleanup_temp_artifacts() {
+  if [[ -n "$CLEANUP_TMP_TARGET" && -e "$CLEANUP_TMP_TARGET" ]]; then
+    rm -f -- "$CLEANUP_TMP_TARGET"
+  fi
   if [[ -n "$CLEANUP_TMPDIR" && -d "$CLEANUP_TMPDIR" ]]; then
     rm -rf -- "$CLEANUP_TMPDIR"
   fi
 }
-trap cleanup_tmpdir EXIT
+trap cleanup_temp_artifacts EXIT
 
 log() {
   printf '%s\n' "$*"
@@ -119,7 +149,7 @@ cli_arch() {
 
 latest_release_tag() {
   local tag
-  tag="$(curl -fsSL "https://api.github.com/repos/${GITHUB_REPO}/releases/latest" | jq -r '.tag_name // empty')"
+  tag="$(curl -fsSL --connect-timeout 15 --max-time 60 "https://api.github.com/repos/${GITHUB_REPO}/releases/latest" | jq -r '.tag_name // empty')"
   [[ -n "$tag" ]] || die "未能从 GitHub Releases 获取最新稳定版 tag"
   printf '%s\n' "$tag"
 }
@@ -128,10 +158,10 @@ check_ghcr_manifest() {
   local repo="$1"
   local tag="$2"
   local token code
-  token="$(curl -fsSL "https://ghcr.io/token?scope=repository:${repo}:pull" | jq -r '.token // empty')"
+  token="$(curl -fsSL --connect-timeout 15 --max-time 60 "https://ghcr.io/token?scope=repository:${repo}:pull" | jq -r '.token // empty')"
   [[ -n "$token" ]] || die "获取 ghcr.io 匿名 pull token 失败: ${repo}"
 
-  code="$(curl -sSL -I -o /dev/null -w '%{http_code}' \
+  code="$(curl -sSL --connect-timeout 15 --max-time 60 -I -o /dev/null -w '%{http_code}' \
     -H "Authorization: Bearer ${token}" \
     -H "Accept: ${MANIFEST_ACCEPT}" \
     "https://ghcr.io/v2/${repo}/manifests/${tag}")"
@@ -162,7 +192,7 @@ check_release() {
 
   arch="$(cli_arch)"
   asset_name="multica-cli-${VER}-linux-${arch}.tar.gz"
-  release_json="$(curl -fsSL "https://api.github.com/repos/${GITHUB_REPO}/releases/tags/${TAG}")" || \
+  release_json="$(curl -fsSL --connect-timeout 15 --max-time 60 "https://api.github.com/repos/${GITHUB_REPO}/releases/tags/${TAG}")" || \
     die "GitHub Release 不存在: ${GITHUB_REPO}@${TAG}"
 
   has_cli="$(printf '%s' "$release_json" | jq -r --arg n "$asset_name" 'any(.assets[]?; .name == $n)')"
@@ -343,13 +373,46 @@ printf '%s|%s|%s|%s\n' \"\$be_img\" \"\$web_img\" \"\$be_st\" \"\$web_st\"" 2>/d
   return 1
 }
 
+wait_for_backend_healthy() {
+  local expected_tag="$1"
+  local max_wait="$2"
+  local elapsed=0 step=5
+  local state be_img be_st be_health
+  local q_be_c
+  printf -v q_be_c '%q' "${CONTAINER_PREFIX}-backend-1"
+
+  while (( elapsed < max_wait )); do
+    state="$(ssh_lzc "be_img=\$(lzc-docker inspect --format '{{.Config.Image}}' ${q_be_c} 2>/dev/null || true); \
+be_st=\$(lzc-docker inspect --format '{{.State.Status}}' ${q_be_c} 2>/dev/null || true); \
+be_health=\$(lzc-docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' ${q_be_c} 2>/dev/null || true); \
+printf '%s|%s|%s\n' \"\$be_img\" \"\$be_st\" \"\$be_health\"" 2>/dev/null || true)"
+    IFS='|' read -r be_img be_st be_health <<< "$state"
+    if [[ "$be_img" == *":${expected_tag}" && "$be_st" == "running" && "$be_health" == "healthy" ]]; then
+      log "  [OK] backend (:${expected_tag}) 健康检查已通过 (healthy)"
+      return 0
+    fi
+    if [[ "$be_health" == "unhealthy" ]]; then
+      warn "backend 健康检查报告 unhealthy (status=${be_st:-missing}, image=${be_img##*:})"
+      return 1
+    fi
+    if [[ "$be_st" == "exited" || "$be_st" == "dead" ]]; then
+      warn "backend 容器已异常退出 (status=${be_st}, image=${be_img##*:})"
+      return 1
+    fi
+    log "  等待 backend 健康检查就绪 (${elapsed}s/${max_wait}s): status=${be_st:-missing}, health=${be_health:-missing}"
+    sleep "$step"
+    elapsed=$((elapsed + step))
+  done
+  return 1
+}
+
 install_lpk_file() {
   require_ssh
   local lpk="$1"
   local expected_tag="$2"
   [[ -f "$lpk" ]] || die "LPK 文件不存在: $lpk"
 
-  local base remote_lpk q_remote q_pkg install_out="" install_rc=0
+  local base remote_lpk q_remote q_pkg install_out="" install_rc=0 ok="false"
   base="$(basename "$lpk")"
   remote_lpk="/tmp/${base}"
   printf -v q_remote '%q' "$remote_lpk"
@@ -367,23 +430,32 @@ install_lpk_file() {
     log "$install_out"
   fi
   if [[ "$install_rc" -ne 0 ]]; then
-    warn "lpk-manager install 返回码 ${install_rc}（常见为客户端超时），继续通过容器状态核实..."
+    warn "lpk-manager install 返回码 ${install_rc}（常见为客户端超时），继续通过容器状态核实（暂不清理远端临时 LPK）..."
   fi
-  ssh_lzc "rm -f ${q_remote}" || true
 
   write_params
 
   if wait_for_containers "$expected_tag" 180; then
-    return 0
+    ok="true"
+  else
+    warn "install 后 180s 内容器尚未全部切换至 :${expected_tag}，尝试补执行一次 lpk-manager start..."
+    ssh_lzc "timeout 120 /lzcsys/bin/lpk-manager start ${q_pkg} | tail -n 5" || true
+    if wait_for_containers "$expected_tag" 120; then
+      ok="true"
+    fi
   fi
 
-  warn "install 后 180s 内容器尚未全部切换至 :${expected_tag}，尝试补执行一次 lpk-manager start..."
-  ssh_lzc "timeout 120 /lzcsys/bin/lpk-manager start ${q_pkg} | tail -n 5" || true
-
-  if wait_for_containers "$expected_tag" 120; then
-    return 0
+  if [[ "$ok" == "true" ]]; then
+    if wait_for_backend_healthy "$expected_tag" "$MULTICA_HEALTH_WAIT_SECONDS"; then
+      ssh_lzc "rm -f ${q_remote}" || true
+      return 0
+    fi
+    ssh_lzc "rm -f ${q_remote}" || true
+    ssh_lzc "lzc-docker ps -a --filter name=${CONTAINER_PREFIX}" || true
+    die "backend (:${expected_tag}) 未在 ${MULTICA_HEALTH_WAIT_SECONDS}s 内达到 healthy，请检查迁移与容器日志"
   fi
 
+  ssh_lzc "rm -f ${q_remote}" || true
   ssh_lzc "lzc-docker ps -a --filter name=${CONTAINER_PREFIX}" || true
   die "服务端未能切换至 :${expected_tag}，请检查微服容器状态与日志"
 }
@@ -406,11 +478,18 @@ find_latest_top_lpk() {
 }
 
 install_app() {
-  local lpk expected_tag
+  local lpk lpk_base pkg_ver expected_tag
   lpk="$(find_latest_top_lpk)"
-  expected_tag="v$(current_pkg_version)"
+  lpk_base="$(basename "$lpk")"
+  pkg_ver="$(current_pkg_version)"
+  expected_tag="v${pkg_ver}"
+
+  if [[ "$lpk_base" != "${PKG_ID}-v${pkg_ver}.lpk" && "$lpk_base" != "${PKG_ID}-${pkg_ver}.lpk" ]]; then
+    die "待安装 LPK (${lpk_base}) 与 package.yml 版本 (${pkg_ver}) 不一致，请先执行 ./build.sh lpk 或 ./build.sh bump ${pkg_ver}"
+  fi
+
   install_lpk_file "$lpk" "$expected_tag"
-  log "服务端安装完成，建议继续执行 ./build.sh upgrade-runtime 与 ./build.sh verify"
+  log "服务端安装完成且 backend 已 healthy，建议继续执行 ./build.sh upgrade-runtime 与 ./build.sh verify"
 }
 
 detect_agent_context() {
@@ -448,8 +527,8 @@ upgrade_runtime() {
   CLEANUP_TMPDIR="$tmpdir"
 
   log "下载 ${asset_name} 与 checksums.txt（版本 ${TAG}）..."
-  curl -fsSL "${base_url}/${asset_name}" -o "${tmpdir}/${asset_name}"
-  curl -fsSL "${base_url}/checksums.txt" -o "${tmpdir}/checksums.txt"
+  curl -fsSL --connect-timeout 15 --max-time 300 "${base_url}/${asset_name}" -o "${tmpdir}/${asset_name}"
+  curl -fsSL --connect-timeout 15 --max-time 60 "${base_url}/checksums.txt" -o "${tmpdir}/checksums.txt"
 
   sum_line="$(awk -v f="$asset_name" '$2 == f || $2 == "*" f { print; exit }' "${tmpdir}/checksums.txt")"
   [[ -n "$sum_line" ]] || die "checksums.txt 中未找到 ${asset_name} 的校验值"
@@ -464,8 +543,10 @@ upgrade_runtime() {
   [[ -n "$extracted_bin" ]] || die "归档 ${asset_name} 中未找到 multica 二进制"
 
   tmp_target="${cli_dir}/.multica.new.$$"
+  CLEANUP_TMP_TARGET="$tmp_target"
   install -m 755 "$extracted_bin" "$tmp_target"
   mv -f "$tmp_target" "$CLI_BIN"
+  CLEANUP_TMP_TARGET=""
   log "已原子替换 CLI: ${CLI_BIN}"
   "$CLI_BIN" --version
 
@@ -503,13 +584,24 @@ upgrade_runtime() {
 
   log "无活跃任务且位于人工终端，执行 ${CLI_BIN} daemon restart..."
   "$CLI_BIN" daemon restart
-  sleep 2
-  local after_json after_ver after_status
-  after_json="$("$CLI_BIN" daemon status --output json)"
-  after_ver="$(printf '%s' "$after_json" | jq -r '.cli_version // "unknown"')"
-  after_status="$(printf '%s' "$after_json" | jq -r '.status // "unknown"')"
-  log "重启后 daemon 状态: status=${after_status}, cli_version=${after_ver}"
-  [[ "$after_ver" == "$VER" ]] || die "重启后 daemon cli_version (${after_ver}) 与目标版本 (${VER}) 不一致"
+
+  local after_json="" after_ver="unknown" after_status="unknown" attempt=0 max_attempts=20
+  while (( attempt < max_attempts )); do
+    if after_json="$("$CLI_BIN" daemon status --output json 2>/dev/null)"; then
+      after_ver="$(printf '%s' "$after_json" | jq -r '.cli_version // "unknown"')"
+      after_status="$(printf '%s' "$after_json" | jq -r '.status // "unknown"')"
+      if [[ "$after_status" == "running" && "$after_ver" == "$VER" ]]; then
+        log "重启后 daemon 状态: status=${after_status}, cli_version=${after_ver}"
+        return 0
+      fi
+    else
+      after_status="starting"
+      after_ver="unknown"
+    fi
+    attempt=$((attempt + 1))
+    sleep 1
+  done
+  die "重启后 ${max_attempts}s 内 daemon 未就绪 (status=${after_status}, cli_version=${after_ver}, 期望 running / ${VER})"
 }
 
 probe_https_endpoint() {
@@ -525,7 +617,7 @@ probe_https_endpoint() {
   host="${host%%/*}"
   host="${host%%:*}"
 
-  code="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 10 "$probe_url" 2>/dev/null || true)"
+  code="$(curl -sS --connect-timeout 10 --max-time 10 -o /dev/null -w '%{http_code}' "$probe_url" 2>/dev/null || true)"
   if [[ -z "$code" || "$code" == "000" ]]; then
     # 本机 DNS 未解析时，回退经微服 getent hosts 获取地址并用 --resolve 探测
     resolve_ip="$(ssh_lzc "getent hosts $(printf '%q' "$host") | awk 'NR==1{print \$1}'" 2>/dev/null || true)"
@@ -533,7 +625,7 @@ probe_https_endpoint() {
       if [[ "$resolve_ip" == *:* ]]; then
         resolve_ip="[${resolve_ip}]"
       fi
-      code="$(curl -sk --resolve "${host}:443:${resolve_ip}" -o /dev/null -w '%{http_code}' --max-time 10 "$probe_url" 2>/dev/null || true)"
+      code="$(curl -sk --connect-timeout 10 --max-time 10 --resolve "${host}:443:${resolve_ip}" -o /dev/null -w '%{http_code}' "$probe_url" 2>/dev/null || true)"
       [[ -n "$code" ]] || code="000"
       log "  ${label} (${probe_url}, --resolve ${resolve_ip}): HTTP ${code} (期望 ${expect})"
     else
@@ -627,13 +719,22 @@ verify_all() {
 
   log "=== 4. 本地 Runtime 与心跳 ==="
   if [[ -x "$CLI_BIN" ]]; then
-    log "  CLI: $("$CLI_BIN" --version)"
-    local djson dver dstatus dactive
+    local cli_ver_out djson dver dstatus dactive
+    cli_ver_out="$("$CLI_BIN" --version 2>&1 || true)"
+    log "  CLI: ${cli_ver_out}"
+    if [[ ! "$cli_ver_out" =~ (^|[^0-9.])v?${expected_ver//./\\.}([^0-9.]|$) ]]; then
+      warn "磁盘 CLI 版本 (${cli_ver_out}) 与 package.yml (${expected_ver}) 不一致"
+      failed=1
+    fi
     if djson="$("$CLI_BIN" daemon status --output json 2>/dev/null)"; then
       dver="$(printf '%s' "$djson" | jq -r '.cli_version // "unknown"')"
       dstatus="$(printf '%s' "$djson" | jq -r '.status // "unknown"')"
       dactive="$(printf '%s' "$djson" | jq -r '.active_task_count // "unknown"')"
       log "  Daemon: status=${dstatus}, cli_version=${dver}, active_task_count=${dactive}"
+      if [[ "$dstatus" != "running" ]]; then
+        warn "daemon 状态非 running: ${dstatus}"
+        failed=1
+      fi
       if [[ "$dver" != "$expected_ver" ]]; then
         warn "daemon cli_version (${dver}) 与 package.yml (${expected_ver}) 尚未锁步一致"
         failed=1
