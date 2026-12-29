@@ -52,20 +52,19 @@
 
 ## 构建、同步与升级
 
+完整升级与自动化运维（含每日 03:00 cron 自动升级、微服部署、`nuc:~/tmp/` 传包、自动开 PR 与 Telegram 通知）见 [UPGRADE.md](UPGRADE.md)。
+
 ```sh
 cd wherdr
 
-# 1. 构建并推送镜像到 Docker Hub（默认 linux/amd64；多架构环境可传 PLATFORMS=linux/amd64,linux/arm64）
-./build.sh image
+# 检查 wherdr 与 herdr-core 最新版本
+./build.sh check
 
-# 2. 同步到懒猫官方镜像源并自动回写 lzc-manifest.yml
-./build.sh copy
+# 手动构建三步曲（.lpk 已 gitignore，不提交到 Git）
+./build.sh image   # 构建并推送镜像到 Docker Hub
+./build.sh copy    # 同步到懒猫官方镜像源并自动回写 lzc-manifest.yml
+./build.sh lpk     # 归档旧包并生成 .lpk
 
-# 3. 打包生成 .lpk（构建产物不提交到 Git）
-./build.sh lpk
+# 微服备份 / 安装 / 验收 / 传包到 nuc
+./build.sh backup && ./build.sh install && ./build.sh verify && ./build.sh transfer
 ```
-
-升级上游版本时，同步修改：
-- `build.sh` 中的 `WHERDR_VERSION` / `HC_VERSION` 默认值（或通过环境变量传入）
-- `docker/Dockerfile` 中的 `ARG WHERDR_VERSION` / `ARG HC_VERSION`
-- `package.yml` 中的 `version`
