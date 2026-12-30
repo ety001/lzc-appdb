@@ -36,9 +36,9 @@ chmod 600 .env.local
 4. 若 `wherdr` 无更高正式版，静默退出（若 `herdr-core` 有新版仅记录日志，待下次 `wherdr` 升级一并更新，避免给 `package.yml` 加预发布后缀触发商店降级）。
 5. 若有新正式版，先检查是否已有同版本未合并 PR（匹配 `chore/wherdr-upgrade-<tag>(-hc*)?`）或同名远端分支；`gh` 查询失败时会直接中止并告警，避免重复部署。
 6. 依次执行：
-   `backup`（使用升级前版本号命名，`0600` 权限，保留最近 10 份）→ `bump` → `image` → `copy` → `lpk` → `install` → 原子同步 `.lpk` 至本地 `wherdr/`（旧包归档至 `rollback/`）→ `verify` → `transfer`（原子上传至 `nuc:~/tmp/` 并校验 SHA256）。
+   `backup`（使用升级前版本号命名，`0600` 权限，保留最近 10 份）→ `bump` → `image` → `copy` → `lpk` → `install` → 原子同步 `.lpk` 至本地 `wherdr/`（旧包归档至 `rollback/`）→ `verify` → `transfer`（原子上传至 `nuc:~/TMP/` 并校验 SHA256）。
 7. 仅提交 tracked 的版本/清单文件到新分支并创建 GitHub PR（**不直接 push `master`**）。若中途失败且分支未推送，自动删除本地残留分支。
-8. 通过 Telegram（`$HOME/.hermes/.env` 的 `TELEGRAM_BOT_TOKEN` + `TELEGRAM_HOME_CHANNEL`）发送私聊通知（按 UTF-16 code unit 自动分片并带 429/5xx 重试），包含新旧版本、`nuc:~/tmp/` LPK 路径、上架懒猫应用商店提醒、PR 链接与 Release Notes；任一步失败也会发 TG 告警。
+8. 通过 Telegram（`$HOME/.hermes/.env` 的 `TELEGRAM_BOT_TOKEN` + `TELEGRAM_HOME_CHANNEL`）发送私聊通知（按 UTF-16 code unit 自动分片并带 429/5xx 重试），包含新旧版本、`nuc:~/TMP/` LPK 路径、上架懒猫应用商店提醒、PR 链接与 Release Notes；任一步失败也会发 TG 告警。
 
 常用调试命令：
 
@@ -61,7 +61,7 @@ chmod 600 .env.local
 | `./build.sh backup [标签]` | 备份 `/lzcsys/data/appvar/ink.akawa.ety001.wherdr`（`0600` 权限，保留最近 10 份） |
 | `./build.sh install` | 通过 `0700` 临时目录上传 LPK 并用 `lpk-manager install` 原地升级 |
 | `./build.sh verify` | 验收容器镜像、`healthy`、`/api/health`、`hc --version` 与 `hc` JSON-RPC |
-| `./build.sh transfer [lpk路径]` | 原子上传 LPK 到 `nuc:~/tmp/` 并校验 SHA256 |
+| `./build.sh transfer [lpk路径]` | 原子上传 LPK 到 `nuc:~/TMP/` 并校验 SHA256 |
 | `./build.sh rollback <版本\|lpk路径> [--yes]` | 从 `rollback/` 回滚微服至历史 LPK 并等待 healthy |
 | `./build.sh upgrade [wherdr_ver] [hc_ver]` | 手动一键执行完整升级流程 |
 

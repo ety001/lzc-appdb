@@ -52,7 +52,7 @@
 
 ## 构建、同步与升级
 
-完整升级与自动化运维（含每日 03:00 cron 自动升级、微服部署、`nuc:~/tmp/` 传包、自动开 PR 与 Telegram 通知）见 [UPGRADE.md](UPGRADE.md)。
+完整升级与自动化运维（含每日 03:00 cron 自动升级、微服部署、`nuc:~/TMP/` 传包、自动开 PR 与 Telegram 通知）见 [UPGRADE.md](UPGRADE.md)。
 
 ```sh
 cd wherdr

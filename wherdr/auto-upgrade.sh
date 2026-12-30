@@ -4,7 +4,7 @@
 # 功能：
 #   1. 基于 origin/master 检查 afloury/wherdr 最新正式版 Release，并同步检测 herdr-core 最新版
 #   2. 若有新正式版 Release（且尚无同版本未合并 PR / 远端分支）：
-#      - 在私有 0700 worktree 中执行 backup -> bump -> image -> copy -> lpk -> install -> verify -> transfer (nuc:~/tmp)
+#      - 在私有 0700 worktree 中执行 backup -> bump -> image -> copy -> lpk -> install -> verify -> transfer (nuc:~/TMP)
 #      - 将构建出的 .lpk 原子同步到本地主目录（旧包归档至 rollback/，均已 gitignore）
 #      - 提交版本更新到新分支并创建 GitHub PR（不直接 push master）
 #      - 发送 Telegram 通知（含变更摘要、PR 链接、nuc LPK 路径、上架商店提醒）
@@ -74,7 +74,7 @@ TELEGRAM_ENV_FILE="${TELEGRAM_ENV_FILE:-${HOME}/.hermes/.env}"
 TELEGRAM_CHAT_ID="${TELEGRAM_CHAT_ID:-}"
 TELEGRAM_THREAD_ID="${TELEGRAM_THREAD_ID:-}"
 NUC_SSH="${NUC_SSH:-nuc}"
-NUC_TMP_DIR="${NUC_TMP_DIR:-~/tmp}"
+NUC_TMP_DIR="${NUC_TMP_DIR:-~/TMP}"
 
 DRY_RUN="false"
 NOTIFY_TEST="false"

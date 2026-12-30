@@ -10,7 +10,7 @@
 #   ./build.sh backup [标签]                    # 备份微服持久化数据目录（0600 权限 + gzip -t + 保留最近 N 份）
 #   ./build.sh install                          # 上传 LPK 并通过 lpk-manager 原地升级（无 start 竞态）
 #   ./build.sh verify                           # 验收容器镜像、健康检查、/api/health、hc 版本与 JSON-RPC
-#   ./build.sh transfer [lpk路径]               # 原子上传 LPK 到 nuc:~/tmp/ 并做 SHA256 校验
+#   ./build.sh transfer [lpk路径]               # 原子上传 LPK 到 nuc:~/TMP/ 并做 SHA256 校验
 #   ./build.sh rollback <版本|lpk路径> [--yes]  # 回滚微服至历史 LPK 并等待 healthy
 #   ./build.sh upgrade [wherdr_ref] [hc_ver]    # 一键手动升级：check -> backup -> bump -> image -> copy -> lpk -> install -> verify -> transfer
 #
@@ -83,7 +83,7 @@ LZC_SSH="${LZC_SSH:-}"
 LZC_BACKUP_DIR="${LZC_BACKUP_DIR:-/lzcsys/data/wherdr-backup}"
 BACKUP_KEEP_COUNT="${BACKUP_KEEP_COUNT:-10}"
 NUC_SSH="${NUC_SSH:-nuc}"
-NUC_TMP_DIR="${NUC_TMP_DIR:-~/tmp}"
+NUC_TMP_DIR="${NUC_TMP_DIR:-~/TMP}"
 WHERDR_HEALTH_WAIT_SECONDS="${WHERDR_HEALTH_WAIT_SECONDS:-180}"
 
 _wherdr_override="${WHERDR_VERSION:-}"
